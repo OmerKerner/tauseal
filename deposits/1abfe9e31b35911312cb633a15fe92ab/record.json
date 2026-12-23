@@ -1,0 +1,17 @@
+{
+  "format": "tauseal/1",
+  "title": "Demonstration: there are arbitrarily large even numbers",
+  "authors": [
+    "TauSeal demonstration"
+  ],
+  "statement": "/-- There are arbitrarily large even numbers. -/\ntheorem even_unbounded : ∀ n : Nat, ∃ m, n < m ∧ m % 2 = 0 := sorry\n",
+  "theorems": [
+    "even_unbounded"
+  ],
+  "lean": "v4.37.1",
+  "unlock": "2026-12-23T13:19:44Z",
+  "sealed": {
+    "sha256": "545fad4979ca3e64b32449eb3f732df10e7376cfba17fe6562176276f1c0cf89",
+    "size": 65895
+  }
+}

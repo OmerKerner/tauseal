@@ -1,0 +1,17 @@
+{
+  "format": "tauseal/1",
+  "title": "Demonstration: the square root of two is irrational",
+  "authors": [
+    "TauSeal demonstration"
+  ],
+  "statement": "/-- The square root of two is irrational: p² = 2q² has no solution with q > 0. -/\ntheorem sqrt_two_irrational : ∀ p q : Nat, p * p = 2 * (q * q) → q = 0 := sorry\n",
+  "theorems": [
+    "sqrt_two_irrational"
+  ],
+  "lean": "v4.37.1",
+  "unlock": "2027-01-01T00:00:00Z",
+  "sealed": {
+    "sha256": "4cddbe018cd4e7461ca83d20c52c83dcb434e850a6cbd215806dc8db685c6fba",
+    "size": 65895
+  }
+}
