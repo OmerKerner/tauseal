@@ -35,8 +35,9 @@ signature as the key ([tlock](https://eprint.iacr.org/2023/189)).
 ```
 
 There is no server, account, database, key to guard or release button. An archive is a folder of
-files in Git. If every copy of this software vanished, drand's own `tle` tool would still open
-every deposit.
+files in Git. If every copy of this software vanished, drand's own
+[`tle`](https://github.com/drand/tlock) would still open every deposit:
+`tle --decrypt --network https://api3.drand.sh sealed.age`.
 
 ## Use it
 

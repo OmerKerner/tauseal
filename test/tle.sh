@@ -11,7 +11,8 @@ const { sealed } = await seal({ title: "t", authors: ["a"], theorems: ["claim"],
   statement: await readFile("test/fixture/Challenge.lean", "utf8"), unlock: "2026-12-01T00:00:00Z" },
   { "Solution.lean": await readFile("test/fixture/Solution.lean", "utf8") });
 await writeFile(process.argv[1], sealed);' "$work/ours.age"
-tle --decrypt -o "$work/ours.json" "$work/ours.age"
+# An old round: some relays, including the default of tle, are unreliable for these.
+tle --decrypt --network https://api3.drand.sh -o "$work/ours.json" "$work/ours.age"
 diff <(jq -j '.files["Solution.lean"]' "$work/ours.json") test/fixture/Solution.lean
 echo "tle opened our seal"
 

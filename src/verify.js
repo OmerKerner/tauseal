@@ -6,6 +6,7 @@
 // Lean files can run arbitrary code while they compile. The comparator builds them in a
 // bubblewrap sandbox; still, run this only on a disposable machine that holds no secrets.
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +33,10 @@ export async function verify(deposit) {
     // Fetch trusted dependencies before any untrusted file is present.
     if (lake('update').status !== 0) throw new Error('could not prepare the Lean project');
 
-    await cp(join(deposit, 'opened'), project, { recursive: true, force: false, errorOnExist: true });
+    for (const name of ['Solution.lean', 'Solution']) { // nothing else from the deposit is needed
+      const from = join(deposit, 'opened', name);
+      if (existsSync(from)) await cp(from, join(project, name), { recursive: true });
+    }
     await put('Challenge.lean', statement);
     const { status } = lake('comparator', '--paranoid');
     if (status !== 0 && status !== 1) throw new Error('the comparator could not run (it needs Linux and bubblewrap)');
