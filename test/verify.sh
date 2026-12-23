@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # The judge must accept an honest proof and reject each cheat. Needs Linux, bubblewrap and elan.
-# Usage: test/verify.sh honest | mathlib | sorry | axiom | easier | redefine
+# Usage: test/verify.sh honest | mathlib | sorry | axiom | easier | redefine | archived
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ "$1" = archived ]; then # sealed before statements had to be modules: must stay valid
+  exec node cli.js verify deposits/1abfe9e31b35911312cb633a15fe92ab
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 challenge=test/fixture/Challenge.lean

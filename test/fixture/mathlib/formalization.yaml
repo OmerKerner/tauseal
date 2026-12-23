@@ -1,0 +1,31 @@
+version: "v0.4"
+project:
+  name: "Test fixture: the square root of two is irrational"
+  description: "A well-known theorem, used only to test that TauSeal exports what Palomar expects."
+  authors: ["TauSeal test"]
+  license: "Apache-2.0"
+  responsible_maintainers: ["TauSeal test"]
+classification:
+  arxiv: ["math.NT"]
+  msc2020: ["11J72"]
+sources:
+  - title: "Elements, Book X"
+    authors: ["Euclid"]
+    type: "book"
+    relationship: "formalizes"
+related_formalizations: []
+status:
+  scope: "The full statement."
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: []
+automation:
+  methods:
+    - method: "agent"
+      models: ["Claude Opus 5.6"]
+      framework: "Claude Code"
+fidelity:
+  divergences: "none known"
+review:
+  status: "self-assessed"
+  reviewers: ["none"]

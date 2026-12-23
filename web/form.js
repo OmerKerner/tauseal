@@ -4,21 +4,21 @@
 //   form.addEventListener('sealed', ({ detail: { id, record, sealed } }) => { ...store both... });
 //
 // `record` and `sealed` are the bytes of record.json and sealed.age. Store them unchanged.
-import { seal } from '../src/deposit.js';
+import { MAX_WAIT_DAYS, seal } from '../src/deposit.js';
 
 const FIELDS = `
   <label>Title<input name="title" required maxlength="300"></label>
   <label>Authors<small>Separated by semicolons. Fixed inside the seal, so nobody can claim it as theirs.</small>
     <input name="authors" required></label>
   <label>Public statement<small>Plain Lean, with <code>sorry</code> in place of the proof. Everyone can read this immediately.</small>
-    <textarea name="statement" required spellcheck="false" placeholder="import Mathlib&#10;&#10;theorem my_theorem : … := sorry"></textarea></label>
+    <textarea name="statement" required spellcheck="false" placeholder="module&#10;public import Mathlib&#10;public section&#10;&#10;theorem my_theorem : … := sorry"></textarea></label>
   <label>Theorem names<small>Those in the statement that you prove, separated by spaces.</small>
     <input name="theorems" required spellcheck="false"></label>
   <label>Lean version<small>v4.35.0 or later. Mathlib is taken at the tag of the same name.</small>
     <input name="lean" required value="v4.37.1" spellcheck="false"></label>
-  <label>Secret proof<small>Solution.lean, and optionally notes (.md, .tex, .txt, .bib). Sealed on this device.</small>
-    <input name="files" type="file" multiple required accept=".lean,.md,.tex,.txt,.bib"></label>
-  <label>Opens on<small>Midnight UTC, at most a year away. Nobody can change this later, including you.</small>
+  <label>Secret proof<small>Solution.lean. Best also formalization.yaml and LICENSE, which the Palomar registry needs, and notes (.md, .tex, .txt, .bib). Sealed on this device.</small>
+    <input name="files" type="file" multiple required></label>
+  <label>Opens on<small>Midnight UTC, at most ${MAX_WAIT_DAYS} days away. Choose the shortest wait you need. Nobody can change this later, including you.</small>
     <input name="unlock" type="date" required></label>
   <button>Seal</button>
   <p role="alert"></p>`;
@@ -33,7 +33,7 @@ class TauSealForm extends HTMLElement {
     form.innerHTML = FIELDS; // a constant: no user data is ever inserted as HTML
     this.replaceChildren(form);
     const { unlock } = form.elements;
-    [unlock.min, unlock.value, unlock.max] = [day(1), day(90), day(365)];
+    [unlock.min, unlock.value, unlock.max] = [day(1), day(30), day(MAX_WAIT_DAYS)];
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       event.stopPropagation(); // the host page must not mistake this for its own form

@@ -12,6 +12,7 @@ import { CHAIN, GENESIS, roundAt } from './drand.js';
 import { unwrapKey, wrapKey } from './tlock.js';
 
 export const FORMAT = 'tauseal/1';
+export const MAX_WAIT_DAYS = 90; // the longest wait this archive accepts in new deposits
 const PUBLIC_FIELDS = ['format', 'title', 'authors', 'statement', 'theorems', 'lean', 'unlock'];
 const MIN_PAYLOAD = 64 * 1024;
 const MAX_PAYLOAD = 8 * 1024 * 1024;
@@ -39,6 +40,7 @@ export function paddedLength(length) {
 export async function seal(fields, files) {
   const publicPart = pick({ format: FORMAT, ...fields });
   const problems = [...publicProblems(publicPart), ...fileProblems(files)];
+  if (!problems.length) problems.push(...sourceProblems(publicPart, files));
   if (problems.length) throw new Error(problems.join('\n'));
 
   // The public part is sealed in as well, so nobody can republish the file under another name.
@@ -129,7 +131,7 @@ function statementProblems(statement, theorems) {
 }
 
 // File names are checked because the files are later written to disk, on any operating system.
-const FILE_NAME = /^(Solution(\/\w+)*\.lean|[\w-]+\.(md|tex|txt|bib))$/;
+const FILE_NAME = /^(Solution(\/\w+)*\.lean|formalization\.yaml|LICENSE|[\w-]+\.(md|tex|txt|bib))$/;
 const RESERVED = /(^|\/)(con|prn|aux|nul|com\d|lpt\d)\./i; // names Windows cannot store
 function fileProblems(files) {
   if (typeof files !== 'object' || files === null || Array.isArray(files)) return ['files must map names to text'];
@@ -142,6 +144,22 @@ function fileProblems(files) {
   if (typeof files['Solution.lean'] !== 'string') problems.push('Solution.lean is missing');
   return problems;
 }
+
+// What the Palomar registry asks of Lean sources. It is checked before sealing, because afterwards
+// nobody can repair the proof without breaking the seal. Older deposits need not satisfy it.
+export function sourceProblems(publicPart, files = {}) {
+  const sources = { 'the statement': publicPart.statement, ...files };
+  const names = Object.keys(sources).filter((n) => n === 'the statement' || n.endsWith('.lean'));
+  const lines = (text) => text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+  const problems = names.filter((n) => !isModule(sources[n]))
+    .map((n) => `${n} must begin with "module" (only plain comments may come before it)`);
+  problems.push(...names.filter((n) => lines(sources[n]) > 10_000).map((n) => `${n} has more than 10,000 lines`));
+  if (lines(publicPart.statement) > 1000 || toBytes(publicPart.statement).length > 100 * 1024) {
+    problems.push('the statement must be at most 1,000 lines and 100 KiB');
+  }
+  return problems;
+}
+const isModule = (text) => /^module(?![\w.'!?])/.test(text.replace(/^(?:[ \r\n]|--.*|\/-(?![-!])(?:(?!-\/)[^])*-\/)*/, ''));
 
 // ---------------------------------------------------------------- open
 

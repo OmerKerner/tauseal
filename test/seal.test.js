@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import { bls12_381 as bls } from '@noble/curves/bls12-381.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { check, open, paddedLength, roundOf, seal } from '../src/deposit.js';
+import { check, open, paddedLength, roundOf, seal, sourceProblems } from '../src/deposit.js';
 import { wrapKey } from '../src/tlock.js';
-import { verdictOf } from '../src/verify.js';
+import { buildFiles, unseal, verdictOf } from '../src/verify.js';
 import { Encrypter } from 'age-encryption';
 import { isBeacon, roundAt, timeOf } from '../src/drand.js';
 
@@ -16,9 +16,12 @@ const signature = bls.G1.Point.fromBytes(hexToBytes(BEACON.signature));
 const iso = (t) => new Date(t * 1000).toISOString().replace('.000', '');
 const FIELDS = {
   title: 'One and one', authors: ['A. Turing'], theorems: ['one_add_one'], lean: 'v4.37.1',
-  statement: 'theorem one_add_one : 1 + 1 = 2 := sorry\n', unlock: iso(timeOf(BEACON.round)),
+  statement: 'module\npublic theorem one_add_one : 1 + 1 = 2 := sorry\n', unlock: iso(timeOf(BEACON.round)),
 };
-const FILES = { 'Solution.lean': 'theorem one_add_one : 1 + 1 = 2 := rfl\n', 'notes.md': '∀ ε > 0\n' };
+const FILES = {
+  'Solution.lean': 'module\npublic theorem one_add_one : 1 + 1 = 2 := rfl\n', 'notes.md': '∀ ε > 0\n',
+  'formalization.yaml': 'version: "v0.4"\n', LICENSE: 'Apache License\n',
+};
 const deposit = await seal(FIELDS, FILES);
 const edit = (record, change) => {
   const r = JSON.parse(new TextDecoder().decode(record));
@@ -82,8 +85,8 @@ test('statements that could mislead a reader are refused', async () => {
     'open Lean in\ntheorem one_add_one : 1 = 1 := sorry',
     'theorem goldbach : 1 = 1 := sorry\ntheorem one_add_one : True := sorry', // only the easy one is listed
     'theorem one_add_one : \u00ad1 = 1 := sorry', 'theorem one_add_one : \u31641 = 1 := sorry', 'axiom cheat : False', 'elab_rules : term', 'theorem x : \u202e1 = 1 := sorry', '',
-  ]) await assert.rejects(seal({ ...FIELDS, statement }, FILES), undefined, statement);
-  await seal({ ...FIELDS, statement: 'import Mathlib\nimport Mathlib.Data.Nat.Prime.Basic\n' + FIELDS.statement }, FILES);
+  ]) await assert.rejects(seal({ ...FIELDS, statement: `module\n${statement}` }, FILES), /statement/, statement);
+  await seal({ ...FIELDS, statement: FIELDS.statement.replace('\n', '\npublic import Mathlib\nimport Mathlib.Data.Nat.Prime.Basic\n') }, FILES);
 });
 
 test('file names that could overwrite trusted files are refused', async () => {
@@ -92,8 +95,35 @@ test('file names that could overwrite trusted files are refused', async () => {
     'aux.md', 'Solution/CON.lean', `${'a'.repeat(200)}.md`, 'NOTES.md']) {
     await assert.rejects(seal(FIELDS, { ...FILES, [name]: '' }), /file not allowed|differ only in case/, name);
   }
-  await seal(FIELDS, { ...FILES, 'Solution/Lemma1.lean': '', 'paper.tex': '' });
+  await seal(FIELDS, { ...FILES, 'Solution/Lemma1.lean': 'module\n', 'paper.tex': '' });
   await assert.rejects(seal(FIELDS, { 'notes.md': '' }), /Solution.lean is missing/);
+});
+
+test('sources that the Palomar registry would refuse are not sealed', async () => {
+  const start = (text) => sourceProblems({ statement: text }).length === 0;
+  for (const good of ['module', 'module\npublic import Mathlib', '/- Copyright -/\n-- note\n\nmodule\n', '/-\nA /B\n-/ module']) assert.ok(start(good), good);
+  for (const bad of ['', 'import Mathlib', 'theorem x : 1 = 1', 'modules', 'module.x', '/-- doc -/\nmodule', '/-! doc -/\nmodule', '/- module\n', '-- module'])
+    assert.ok(!start(bad), bad);
+  await assert.rejects(seal(FIELDS, { ...FILES, 'Solution/A.lean': 'def x := 1\n' }), /Solution\/A.lean must begin with "module"/);
+  assert.match(sourceProblems(FIELDS, { 'Solution.lean': 'module\n'.repeat(10_001) }).join(), /10,000 lines/);
+  assert.match(sourceProblems({ statement: 'module\n'.repeat(1001) }).join(), /1,000 lines/);
+  assert.match(sourceProblems({ statement: 'module\n--' + '∀'.repeat(40_000) }).join(), /100 KiB/);
+});
+
+test('deposits sealed before the module rule still check', async () => {
+  const dir = new URL('../deposits/1c7062aefb3beac4f15fde5ce516dcfe/', import.meta.url);
+  const [record, sealed] = await Promise.all(['record.json', 'sealed.age'].map(async (n) => new Uint8Array(await readFile(new URL(n, dir)))));
+  assert.deepEqual(check(record, sealed), []);
+});
+
+test('the project built around a proof is exact, and comes from the public part alone', async () => {
+  const { publicPart, files } = await unseal(deposit.record, deposit.sealed, BEACON.signature);
+  assert.deepEqual(files, FILES);
+  const plain = buildFiles(publicPart);
+  assert.equal(plain['lean-toolchain'], 'leanprover/lean4:v4.37.1\n');
+  assert.deepEqual(JSON.parse(plain['comparator.json']).theorem_names, ['one_add_one']);
+  assert.doesNotMatch(plain['lakefile.toml'], /mathlib/);
+  assert.match(buildFiles({ ...publicPart, statement: 'module\npublic import Mathlib\n' })['lakefile.toml'], /mathlib4\.git"\nrev = "v4\.37\.1"/);
 });
 
 test('arithmetic agrees with the Lean definitions proved correct in formal/', async () => {
