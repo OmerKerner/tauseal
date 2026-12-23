@@ -9,22 +9,43 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { open, readRecord, roundOf } from './deposit.js';
+import { IMPORTS_MATHLIB, open, readRecord, roundOf } from './deposit.js';
 import { isBeacon, parseSignature } from './drand.js';
 
 const AXIOMS = ['propext', 'Quot.sound', 'Classical.choice'];
 const TIME_LIMIT = 2 * 3600 * 1000;
 
-// Decrypts again rather than trusting files already on disk: what is judged is what was sealed.
-export async function verify(record, sealed, signatureHex) {
-  const { publicPart } = readRecord(record);
+// Decrypts again rather than trusting files already on disk: what is used is what was sealed.
+export async function unseal(record, sealed, signatureHex) {
+  const { publicPart, problems } = readRecord(record);
+  if (problems.length) throw new Error(problems.join('\n'));
   const signature = parseSignature(signatureHex);
   if (!isBeacon(roundOf(publicPart), signature)) throw new Error('not the signature for this deposit');
   const { reason, files } = await open(record, sealed, signature);
   if (reason) throw new Error(`unopenable: ${reason}`);
+  return { publicPart, files };
+}
 
-  const { statement, theorems, lean } = publicPart;
-  const usesMathlib = /\bimport\s+Mathlib/.test(statement);
+// The Lean project around a proof, in the layout that the Palomar registry uses too. None of it
+// comes from the sealed files.
+export function buildFiles({ statement, theorems, lean }) {
+  const usesMathlib = IMPORTS_MATHLIB.test(statement);
+  return {
+    'lean-toolchain': `leanprover/lean4:${lean}\n`,
+    'lakefile.toml': [
+      'name = "deposit"', 'defaultTargets = ["Challenge", "Solution"]', '',
+      ...(usesMathlib ? ['[[require]]', 'name = "mathlib"',
+        'git = "https://github.com/leanprover-community/mathlib4.git"', `rev = "${lean}"`, ''] : []),
+      '[[lean_lib]]', 'name = "Challenge"', '', '[[lean_lib]]', 'name = "Solution"', '',
+    ].join('\n'),
+    'comparator.json': JSON.stringify({
+      challenge_module: 'Challenge', solution_module: 'Solution', theorem_names: theorems, permitted_axioms: AXIOMS,
+    }, null, 2) + '\n',
+  };
+}
+
+export async function verify(record, sealed, signatureHex) {
+  const { publicPart, files } = await unseal(record, sealed, signatureHex);
   const project = await mkdtemp(join(tmpdir(), 'tauseal-'));
   const put = async (name, content) => {
     await mkdir(dirname(join(project, name)), { recursive: true });
@@ -34,19 +55,11 @@ export async function verify(record, sealed, signatureHex) {
     { cwd: project, stdio: ['ignore', stdout, 'inherit'], timeout: TIME_LIMIT, maxBuffer: 2 ** 28, encoding: 'utf8' });
 
   try {
-    await put('lean-toolchain', `leanprover/lean4:${lean}\n`);
-    await put('lakefile.toml', [
-      'name = "deposit"',
-      ...(usesMathlib ? ['[[require]]', 'name = "mathlib"', 'scope = "leanprover-community"', `rev = "${lean}"`] : []),
-      '[[lean_lib]]', 'name = "Challenge"', '[[lean_lib]]', 'name = "Solution"', '',
-    ].join('\n'));
-    await put('comparator.json', JSON.stringify({
-      challenge_module: 'Challenge', solution_module: 'Solution', theorem_names: theorems, permitted_axioms: AXIOMS,
-    }));
+    for (const [name, content] of Object.entries(buildFiles(publicPart))) await put(name, content);
     // Fetch trusted dependencies before any untrusted file is present.
     if (lake(['update'], 'inherit').status !== 0) return 'undecided';
 
-    await put('Challenge.lean', statement);
+    await put('Challenge.lean', publicPart.statement);
     for (const [name, content] of Object.entries(files)) {
       if (name.endsWith('.lean')) await put(name, content);
     }

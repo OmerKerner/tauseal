@@ -2,8 +2,9 @@
 
 **Proofs sealed until time τ.**
 
-You have a Lean proof of an open problem. You want credit for it today, and time to write a paper
-people can read. TauSeal lets you publish the *claim* now and the *proof* on a date you choose:
+If you have a proof, the best thing is to publish it. But results are often announced first, with the
+proof to follow. TauSeal makes that promise binding: you publish the *claim* now, in Lean, together with
+the sealed *proof*, which opens on a date you choose, at most 90 days away:
 
 - **Nobody can read the proof before that date**, including whoever runs the archive.
 - **Nobody can stop it from opening on that date**, including you.
@@ -20,6 +21,8 @@ equation. He died that June. It was opened in 2000, and showed that he had been
 > **Status: prototype.** It works end to end, but it was written by an AI model (Claude) and has so
 > far been reviewed only by another instance of it. No human expert has audited it. Do not rely on it
 > yet for a result that matters to you. Read [what you must trust](SECURITY.md).
+
+New here? [The one-page explanation](EXPLAINER.md) needs no knowledge of cryptography.
 
 ## How it works
 
@@ -52,10 +55,21 @@ denies it the network.
 npm ci
 node cli.js seal --title "Every even number is ..." --author "A. Author" \
   --statement Challenge.lean --theorem my_theorem --lean v4.37.1 \
-  --unlock 2027-03-01T00:00:00Z Solution.lean notes.md
+  --unlock 2027-03-01T00:00:00Z Solution.lean formalization.yaml LICENSE notes.md
 ```
 
-`Challenge.lean` is the public statement, with `sorry` for the proof. `Solution.lean` is the secret.
+`Challenge.lean` is the public statement, with `sorry` for the proof. Everything on the last line is
+secret until the date. Both Lean files must be modules, like this:
+
+```lean
+module
+public import Mathlib
+public section
+
+/-- What the theorem says, in words. -/
+theorem my_theorem : 1 + 1 = 2 := sorry
+```
+
 This writes `deposits/<id>/`. Publish the folder with a pull request here, and anywhere else you like.
 
 After the date, anyone can run:
@@ -63,11 +77,26 @@ After the date, anyone can run:
 ```sh
 node cli.js open   deposits/<id>   # decrypt
 node cli.js verify deposits/<id>   # let Lean judge (Linux; use a disposable machine)
+node cli.js export deposits/<id> my-project   # prepare it for the Palomar registry
 ```
 
 `verify` runs Lean's own `lake comparator --paranoid`: the statement must match exactly, only the
 three standard axioms are allowed, and Lean's kernel and every bundled independent checker must
 agree.
+
+### Then register it with Palomar
+
+[Palomar](https://palomar-registry.org/) is a public registry of Lean-checked results. `export`
+writes the layout it [asks for](https://palomar-registry.org/how-to-submit). You then run `lake update`,
+push the folder to a public GitHub repository, and submit it there yourself. For this to work:
+
+- Seal a [`formalization.yaml`](https://github.com/mathlib-initiative/formalization.yaml) (authorship,
+  sources, use of AI) and a `LICENSE` with the proof, or add them after opening.
+- Imports are limited to Mathlib and your own `Solution/` files. If the proof uses Mathlib, the statement
+  must import it too.
+- Palomar also judges whether a result is of research interest, which no tool can promise.
+
+TauSeal's tests run Palomar's own [checks](test/palomar.sh) on an exported deposit.
 
 ## Host it
 
@@ -140,7 +169,8 @@ command-line sealer would be a good future use of it.
 
 - **Proof of correctness before opening.** Until τ a deposit is an unverified claim. Projects such
   as [Margin](https://github.com/matteobusi/margin) aim to show in zero knowledge that Lean accepts
-  a hidden proof. When that is mature, it can be added as a third file.
+  a hidden proof. When that is mature, it can be added as a third file. A simpler route may be a signed
+  certificate from a registry that checked the proof in confidence, if one offers that.
 - **A rule on credit.** We suggest that a priority claim should lapse unless a readable paper
   appears by τ. That is for the community to decide, not for code.
 - **Finished Bitcoin timestamps.** `record.json.ots` starts as a receipt from the OpenTimestamps

@@ -1,6 +1,9 @@
 // The sealing page: offers the two files made by <tauseal-form> as downloads.
 import './form.js';
 
+// A new attempt hides the previous result, so that nobody publishes files from an earlier one.
+document.addEventListener('submit', () => { document.getElementById('done').hidden = true; }, true);
+
 document.addEventListener('sealed', ({ detail: { id, record, sealed } }) => {
   const get = (name) => document.getElementById(name);
   const link = (name, bytes) => {

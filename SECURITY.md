@@ -22,7 +22,7 @@ away with your data. Being offline is the stronger protection.
 
 | You trust that | If this fails |
 |---|---|
-| drand is still running at τ. | If drand shuts down, its members [delete their keys](https://docs.drand.love/docs/timelock-encryption/), and later deposits **never open**. This is why waits are limited to one year. If a shutdown is announced, authors should seal and publish again. |
+| drand is still running at τ. | If drand shuts down, its members [delete their keys](https://docs.drand.love/docs/timelock-encryption/), and later deposits **never open**. This is why waits are limited to 90 days. If a shutdown is announced, authors should seal and publish again. |
 | Someone kept a copy of the two files. | Make copies: Software Heritage, Zenodo, your own site. A copy anywhere is as good as the original. |
 
 Nothing else is needed. In particular, the scheduled workflow is only a convenience.
