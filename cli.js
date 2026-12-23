@@ -54,7 +54,7 @@ const commands = {
     if (idOf(record) !== basename(resolve(dir))) problems.push(`the folder must be named ${idOf(record)}`);
     if (opt.new && !problems.length) {
       // Nothing else may come along: outcome.json, for one, is written by the archive alone.
-      const names = (await readdir(dir)).sort().join();
+      const names = (await readdir(dir, { withFileTypes: true })).map((e) => (e.isFile() ? e.name : '?')).sort().join();
       if (names !== 'record.json,sealed.age') problems.push('a new deposit holds only record.json and sealed.age');
       const wait = Date.parse(readRecord(record).publicPart.unlock) - Date.now();
       if (wait <= 0 || wait > MAX_WAIT) problems.push('a new deposit must unlock within the next 366 days');
