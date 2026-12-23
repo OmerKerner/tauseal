@@ -15,7 +15,7 @@ a { color: var(--seal); }
 .state.rejected, .state.unopenable { color: var(--seal); }
 .state.verified { color: var(--ok); }
 pre, code, textarea { font: .85rem/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; }
-pre { overflow-x: auto; border-left: 3px solid var(--rule); padding: .25rem 0 .25rem 1rem; margin: .75rem 0; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--rule); padding: .25rem 0 .25rem 1rem; margin: .75rem 0; }
 .id { overflow-wrap: anywhere; }
 label { display: block; margin: 1.1rem 0; font-weight: 600; }
 label small { display: block; font-weight: 400; color: var(--soft); font-size: .9rem; }

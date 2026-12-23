@@ -29,6 +29,8 @@ export function roundPoint(round) {
   return bls.G1.hashToCurve(sha256(id), { DST: 'BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_' });
 }
 
+export const parseSignature = (hex) => bls.G1.Point.fromHex(hex);
+
 // Is `signature` (a G1 point) the network's signature on `round`?
 export function isBeacon(round, signature) {
   const { Fp12 } = bls.fields;
@@ -44,7 +46,7 @@ export async function fetchBeacon(round) {
   const timer = setTimeout(() => race.abort(), 20_000);
   const ask = async (relay) => {
     const reply = await fetch(`${relay}/${CHAIN}/public/${round}`, { signal: race.signal });
-    const signature = bls.G1.Point.fromHex((await reply.json()).signature);
+    const signature = parseSignature((await reply.json()).signature);
     if (!isBeacon(round, signature)) throw new Error('invalid signature');
     return signature;
   };

@@ -13,12 +13,15 @@ import { unwrapKey, wrapKey } from './tlock.js';
 
 export const FORMAT = 'tauseal/1';
 const PUBLIC_FIELDS = ['format', 'title', 'authors', 'statement', 'theorems', 'lean', 'unlock'];
-const MAX_PAYLOAD = 8 * 1024 * 1024;
 const MIN_PAYLOAD = 64 * 1024;
+const MAX_PAYLOAD = 8 * 1024 * 1024;
+const MAX_SEALED = MAX_PAYLOAD + 4096; // encryption adds a header and 16 bytes per 64 KiB
+const MAX_RECORD = 1024 * 1024;
 
-const encode = (value) => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
-const decode = (bytes) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const toText = (value) => JSON.stringify(value, null, 2) + '\n';
+const toBytes = (text) => new TextEncoder().encode(text);
+const fromBytes = (bytes) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+const pick = (r) => Object.fromEntries(PUBLIC_FIELDS.map((k) => [k, r?.[k]]));
 const seconds = (iso) => Date.parse(iso) / 1000;
 
 export const idOf = (record) => bytesToHex(sha256(record)).slice(0, 32);
@@ -34,46 +37,55 @@ export function paddedLength(length) {
 // ---------------------------------------------------------------- seal
 
 export async function seal(fields, files) {
-  const publicPart = Object.fromEntries(PUBLIC_FIELDS.map((k) => [k, { format: FORMAT, ...fields }[k]]));
+  const publicPart = pick({ format: FORMAT, ...fields });
   const problems = [...publicProblems(publicPart), ...fileProblems(files)];
   if (problems.length) throw new Error(problems.join('\n'));
 
   // The public part is sealed in as well, so nobody can republish the file under another name.
-  const content = encode({ public: publicPart, files });
+  const content = toBytes(toText({ public: publicPart, files }));
   if (content.length > MAX_PAYLOAD) throw new Error('the proof is larger than 8 MiB');
-  const payload = new Uint8Array(paddedLength(content.length)).fill(0x20); // spaces: still valid JSON
+  const payload = new Uint8Array(paddedLength(content.length)).fill(0x20); // pad with spaces
   payload.set(content);
 
   const encrypter = new Encrypter();
   encrypter.addRecipient({ wrapFileKey: (key) => [wrapKey(roundOf(publicPart), key)] });
   const sealed = await encrypter.encrypt(payload);
-
-  const record = encode({ ...publicPart, sealed: { sha256: bytesToHex(sha256(sealed)), size: sealed.length } });
+  const record = toBytes(recordText(publicPart, sealed));
   return { id: idOf(record), record, sealed };
 }
+
+// The one valid text of record.json for this public part and this sealed file.
+const recordText = (publicPart, sealed) =>
+  toText({ ...publicPart, sealed: { sha256: bytesToHex(sha256(sealed)), size: sealed.length } });
 
 // ---------------------------------------------------------------- check
 
 // Everything that can be verified before the unlock time. Returns a list of problems.
 // It cannot tell whether the sealed content is a proof, or anything at all: only time can.
 export function check(record, sealed) {
-  let r;
-  try { r = decode(record); } catch { return ['record.json is not valid JSON']; }
-  if (!same(Object.keys(r ?? {}), [...PUBLIC_FIELDS, 'sealed'])) return ['record.json has the wrong fields'];
-  if (!same([...encode(r)], [...record])) return ['record.json is not in canonical form'];
-  const problems = publicProblems(r);
+  const { publicPart, problems } = readRecord(record);
   if (problems.length) return problems;
+  if (sealed.length > MAX_SEALED) return ['sealed.age is too large'];
 
-  if (!same(r.sealed, { sha256: bytesToHex(sha256(sealed)), size: sealed.length })) {
-    problems.push('sealed.age is not the file named in record.json');
+  if (fromBytes(record) !== recordText(publicPart, sealed)) {
+    problems.push('record.json does not name this sealed.age, or is not in canonical form');
   }
   // Exactly one lock, on the right network, for the right round, and nothing else in the header.
   const header = new TextDecoder('latin1').decode(sealed.slice(0, 512));
   const lock = /^age-encryption\.org\/v1\n-> tlock (\d+) (\w+)\n(?:[\w+/]{64}\n){2}[\w+/]{43}\n--- /.exec(header);
-  if (!lock || lock[1] !== String(roundOf(r)) || lock[2] !== CHAIN) {
+  if (!lock || lock[1] !== String(roundOf(publicPart)) || lock[2] !== CHAIN) {
     problems.push('sealed.age is not locked to the unlock time in record.json');
   }
   return problems;
+}
+
+// The part of `check` that needs only the record.
+export function readRecord(record) {
+  if (record.length > MAX_RECORD) return { problems: ['record.json is too large'] };
+  try {
+    const publicPart = pick(JSON.parse(fromBytes(record)));
+    return { publicPart, problems: publicProblems(publicPart) };
+  } catch { return { problems: ['record.json is not valid JSON'] }; }
 }
 
 function publicProblems(p) {
@@ -88,37 +100,45 @@ function publicProblems(p) {
   need(list(p.theorems, 20, (t) => text(t, 200) && /^[\p{L}_][\p{L}\p{N}_'.]*$/u.test(t)), 'theorems must be a list of Lean names');
   need(typeof p.lean === 'string' && /^v4\.(3[5-9]|[4-9]\d|\d{3})\.\d{1,2}$/.test(p.lean), 'lean must be a release from v4.35.0 on');
   const t = typeof p.unlock === 'string' ? seconds(p.unlock) : NaN;
-  need(t > GENESIS && new Date(t * 1000).toISOString().replace('.000', '') === p.unlock,
+  need(Number.isInteger(t) && t > GENESIS && new Date(t * 1000).toISOString().replace('.000', '') === p.unlock,
     'unlock must be a UTC time such as 2027-03-01T00:00:00Z');
   need(text(p.statement, 100_000), 'statement is missing, too long, or has hidden characters');
   if (problems.length === 0) problems.push(...statementProblems(p.statement, p.theorems));
   return problems;
 }
 
-// Characters that make text display differently from what it says (the "Trojan Source" trick).
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+// Characters that are invisible or make text display differently from what it says.
+const HIDDEN = /[^\P{Cc}\n\t]|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u034f\u115f\u1160\u3164\uffa0]/u;
 
 // The statement is what the world reads during the wait, so it must be plain Lean that means what
 // it appears to mean. This is a tripwire for customised syntax, not a substitute for a reader.
-const CUSTOM = /\b(\w*elab\w*|\w*macro\w*|\w*syntax\w*|notation3?|infix[lr]?|prefix|postfix|run_\w+|binder_predicate|\w*initialize|\w*simproc|unsafe|extern|implemented_by|axiom)\b|#(eval|exit)\b/;
+const CUSTOM = /\b(Lean|\w*[pP]arser\w*|\w*elab\w*|\w*macro\w*|\w*syntax\w*|notation3?|infix[lr]?|prefix|postfix|run_\w+|binder_predicate|\w*initialize|\w*simproc|unsafe|extern|implemented_by|axiom)\b|#(eval|exit)\b/;
 function statementProblems(statement, theorems) {
   const problems = theorems.filter((name) => !statement.includes(name.split('.').pop()))
     .map((name) => `statement does not mention ${name}`);
+  // Otherwise a hard theorem could be displayed while only an easy one is judged.
+  if ((statement.match(/\bsorry\b/g) ?? []).length !== theorems.length) {
+    problems.push('statement must contain "sorry" exactly once for each theorem listed');
+  }
   const custom = CUSTOM.exec(statement);
   if (custom) problems.push(`statement must be plain Lean, but contains "${custom[0]}" (even in a comment)`);
-  for (const [, name] of statement.matchAll(/\bimport\s+(\S+)/g)) {
+  for (const [, name] of statement.matchAll(/\bimport\b\s*(\S*)/g)) {
     if (!/^Mathlib(\.\w+)*$/.test(name)) problems.push(`statement may import only Mathlib, not "${name}"`);
   }
   return problems;
 }
 
-// File names are checked because they are later written to disk beside trusted files.
+// File names are checked because the files are later written to disk, on any operating system.
 const FILE_NAME = /^(Solution(\/\w+)*\.lean|[\w-]+\.(md|tex|txt|bib))$/;
+const RESERVED = /(^|\/)(con|prn|aux|nul|com\d|lpt\d)\./i; // names Windows cannot store
 function fileProblems(files) {
   if (typeof files !== 'object' || files === null || Array.isArray(files)) return ['files must map names to text'];
-  const problems = Object.entries(files)
-    .filter(([name, text]) => !FILE_NAME.test(name) || typeof text !== 'string')
-    .map(([name]) => `file not allowed: ${name}`);
+  const names = Object.keys(files);
+  const problems = names
+    .filter((n) => n.length > 100 || !FILE_NAME.test(n) || RESERVED.test(n) || typeof files[n] !== 'string')
+    .map((n) => `file not allowed: ${n.slice(0, 100)}`);
+  if (names.length > 100) return ['more than 100 files'];
+  if (new Set(names.map((n) => n.toLowerCase())).size < names.length) problems.push('file names differ only in case');
   if (typeof files['Solution.lean'] !== 'string') problems.push('Solution.lean is missing');
   return problems;
 }
@@ -132,16 +152,19 @@ export async function open(record, sealed, signature) {
   if (problems.length) throw new Error(problems.join('\n'));
   const failed = (reason) => ({ outcome: 'unopenable', reason, files: {} });
 
-  let content;
+  let text, files;
   try {
     const decrypter = new Decrypter();
     decrypter.addIdentity({ unwrapFileKey: ([stanza]) => unwrapKey(stanza, signature) });
-    content = decode(await decrypter.decrypt(sealed));
-  } catch (error) { return failed(`does not decrypt: ${error.message}`); }
+    text = fromBytes(await decrypter.decrypt(sealed));
+    files = JSON.parse(text).files;
+  } catch { return failed('does not decrypt to a deposit'); }
 
-  const { sealed: _, ...publicPart } = decode(record);
-  if (!same(content?.public, publicPart)) return failed('was sealed under a different record');
-  const bad = fileProblems(content.files);
+  const bad = fileProblems(files);
   if (bad.length) return failed(bad.join('; '));
-  return { outcome: 'opened', reason: '', files: content.files };
+  // The content must be exactly what `seal` would have written for this record and these files.
+  if (text.trimEnd() + '\n' !== toText({ public: readRecord(record).publicPart, files })) {
+    return failed('was sealed under a different record');
+  }
+  return { outcome: 'opened', reason: '', files };
 }

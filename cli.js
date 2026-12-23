@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The command line: a thin layer of files and arguments over src/.
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { check, idOf, open, roundOf, seal } from './src/deposit.js';
+import { check, idOf, open, readRecord, roundOf, seal } from './src/deposit.js';
 import { fetchBeacon } from './src/drand.js';
 import { stamp } from './src/stamp.js';
 import { verify } from './src/verify.js';
@@ -14,7 +14,7 @@ const USAGE = `tauseal: proofs sealed until time τ
                --lean v4.37.1 --unlock 2027-03-01T00:00:00Z Solution.lean [notes.md ...]
                          make a deposit (works offline)
   tauseal check  DEPOSIT [--new]  verify what can be verified before the unlock time
-  tauseal stamp  DEPOSIT          anchor the record's hash in Bitcoin (OpenTimestamps)
+  tauseal stamp  DEPOSIT          date the record with OpenTimestamps
   tauseal open   DEPOSIT          after the unlock time: decrypt into DEPOSIT/opened
   tauseal verify DEPOSIT          after opening: have Lean judge the proof (Linux only)
 
@@ -56,7 +56,7 @@ const commands = {
       // Nothing else may come along: outcome.json, for one, is written by the archive alone.
       const names = (await readdir(dir)).sort().join();
       if (names !== 'record.json,sealed.age') problems.push('a new deposit holds only record.json and sealed.age');
-      const wait = Date.parse(JSON.parse(new TextDecoder().decode(record)).unlock) - Date.now();
+      const wait = Date.parse(readRecord(record).publicPart.unlock) - Date.now();
       if (wait <= 0 || wait > MAX_WAIT) problems.push('a new deposit must unlock within the next 366 days');
     }
     if (problems.length) throw new Error(problems.join('\n'));
@@ -68,9 +68,12 @@ const commands = {
   },
   async open([dir]) {
     const [record, sealed] = await read(dir);
-    const round = roundOf(JSON.parse(new TextDecoder().decode(record)));
+    const problems = check(record, sealed);
+    if (problems.length) throw new Error(problems.join('\n'));
+    const round = roundOf(readRecord(record).publicPart);
     const signature = await fetchBeacon(round);
     const { outcome, reason, files } = await open(record, sealed, signature);
+    await rm(join(dir, 'opened'), { recursive: true, force: true });
     for (const [name, content] of Object.entries(files)) {
       const path = join(dir, 'opened', name);
       await mkdir(dirname(path), { recursive: true });
@@ -82,9 +85,14 @@ const commands = {
     console.log(reason ? `${outcome}: ${reason}` : `${outcome}: see ${join(dir, 'opened')}`);
   },
   async verify([dir]) {
-    const accepted = await verify(dir);
-    console.log(accepted ? 'VERIFIED: Lean accepts this proof of the stated theorem.' : 'REJECTED: Lean does not accept this proof.');
-    process.exitCode = accepted ? 0 : 1;
+    const { signature } = JSON.parse(await readFile(join(dir, 'outcome.json'), 'utf8'));
+    const verdict = await verify(...await read(dir), signature);
+    console.log({
+      verified: 'VERIFIED: Lean accepts this proof of the stated theorem.',
+      rejected: 'REJECTED: Lean does not accept this proof.',
+      undecided: 'UNDECIDED: the check could not be completed. Nothing is known about the proof.',
+    }[verdict]);
+    process.exitCode = { verified: 0, rejected: 1, undecided: 3 }[verdict];
   },
 };
 

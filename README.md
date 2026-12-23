@@ -93,7 +93,8 @@ page. Offer `seal.html` as the alternative for those who would rather not.
 
 ## Read it
 
-Everything that touches a secret is in the first three files, under 300 lines in all.
+To check that sealing is honest, read the first three files and the one you seal with, `cli.js` or
+`web/form.js`: about 400 lines in all.
 
 | File | What it does |
 |---|---|
@@ -101,7 +102,7 @@ Everything that touches a secret is in the first three files, under 300 lines in
 | [`src/tlock.js`](src/tlock.js) | the lock: encrypting a key to a future round |
 | [`src/deposit.js`](src/deposit.js) | the deposit: seal, check, open |
 | [`src/verify.js`](src/verify.js) | the judge: running Lean safely |
-| [`src/stamp.js`](src/stamp.js) | the date: anchoring a record in Bitcoin with OpenTimestamps |
+| [`src/stamp.js`](src/stamp.js) | the date: an OpenTimestamps receipt for a record |
 | [`cli.js`](cli.js), [`web/`](web), [`build.js`](build.js) | command line, pages, and how pages are built |
 
 There are three runtime dependencies, pinned exactly: `@noble/curves`, `@noble/hashes` and
@@ -117,7 +118,7 @@ check that a site serves what this source produces.
 | `never_early`, `never_late` | the chosen round is at or after the unlock time, by less than 3 seconds |
 | `unwrap_wrap` | the network's signature opens every lock made for its round |
 | `wrap_of_unwrap` | a lock has one meaning: one that opens is one that was honestly made for that key |
-| `release` | a sealed file opens to its content, whoever opens it, whatever the host or author want |
+| `release` | an honestly sealed file opens to its content, whoever opens it, whatever the host or author want |
 | `no_substitution` | replacing the sealed file after publication requires a hash collision |
 | `no_theft` | a file opens only under the authors, statement and date it was sealed with |
 | `size_is_coarse` | the file size reveals only a power of two |
@@ -140,6 +141,8 @@ command-line sealer would be a good future use of it.
   a hidden proof. When that is mature, it can be added as a third file.
 - **A rule on credit.** We suggest that a priority claim should lapse unless a readable paper
   appears by τ. That is for the community to decide, not for code.
+- **Finished Bitcoin timestamps.** `record.json.ots` starts as a receipt from the OpenTimestamps
+  calendars. Someone must run `ots upgrade` on it, some hours later, for it to stand on Bitcoin alone.
 - **Verified identity.** An author name is only text, as sure as the pull request that brought it.
 
 ## Licence

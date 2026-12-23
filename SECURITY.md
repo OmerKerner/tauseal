@@ -31,16 +31,23 @@ Nothing else is needed. In particular, the scheduled workflow is only a convenie
 
 | You trust that | Notes |
 |---|---|
-| The Lean statement says what its title says. | **This is the weakest link, and only people can check it.** The statement is public from the first day so that they can. Custom syntax and imports other than Mathlib are refused, but a definition can still mislead. |
+| The Lean statement says what its title says. | **This is the weakest link, and only people can check it.** The statement is public from the first day so that they can. Imports other than Mathlib and the usual ways to customise syntax are refused, but this is a tripwire, not a proof, and an ordinary definition can still mislead. |
 | At least one of the checkers run by `lake comparator --paranoid` is sound. | Lean's kernel had [soundness bugs in 2026](https://seclists.org/oss-sec/2026/q4/379). Old verdicts should be checked again after such a fix. |
 | The machine that ran the check was not subverted by the proof. | Lean files run code when compiled. They run in a sandbox, on a machine used once, without write access. You can repeat the check yourself. |
+
+The archive says *rejected* only if Lean examined the proof and refused it. If the check broke down,
+ran out of time, or the checkers disagreed, it says *undecided*.
+
+Changes to this repository's own code and workflows need a careful human reviewer: whoever can change
+them can publish false verdicts here. They still cannot open a deposit early.
 
 ## What a deposit does and does not show
 
 - **Before τ, a deposit is only a claim.** `check` confirms that it is well formed and locked to the
   stated time. It may contain nonsense; if so, that becomes public at τ and stays on record.
-- **It is dated** by this Git history and by the Bitcoin timestamp in `record.json.ots`, not by
-  anything the author wrote. Use `ots verify` to check.
+- **It is dated** by this Git history and by the OpenTimestamps receipt in `record.json.ots`, not by
+  anything the author wrote. Until someone runs `ots upgrade` on it, that receipt relies on the
+  OpenTimestamps calendars; afterwards on Bitcoin alone. `ots verify` checks it.
 - **A copied deposit is exposed at τ**, because the authors are sealed in with the proof. Before τ the
   earlier timestamp is the evidence.
 - **Names are not verified.** Someone could deposit under your name.

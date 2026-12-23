@@ -6,8 +6,7 @@
 // `record` and `sealed` are the bytes of record.json and sealed.age. Store them unchanged.
 import { seal } from '../src/deposit.js';
 
-const FORM = `
-<form>
+const FIELDS = `
   <label>Title<input name="title" required maxlength="300"></label>
   <label>Authors<small>Separated by semicolons. Fixed inside the seal, so nobody can claim it as theirs.</small>
     <input name="authors" required></label>
@@ -22,18 +21,24 @@ const FORM = `
   <label>Opens on<small>Midnight UTC, at most a year away. Nobody can change this later, including you.</small>
     <input name="unlock" type="date" required></label>
   <button>Seal</button>
-  <p role="alert"></p>
-</form>`;
+  <p role="alert"></p>`;
 
 const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 class TauSealForm extends HTMLElement {
   connectedCallback() {
-    this.innerHTML = FORM; // a constant: no user data is ever inserted as HTML
-    const form = this.querySelector('form');
+    // Created, not parsed: HTML drops a <form> written inside another, and the host's own form
+    // would then submit the secret proof.
+    const form = document.createElement('form');
+    form.innerHTML = FIELDS; // a constant: no user data is ever inserted as HTML
+    this.replaceChildren(form);
     const { unlock } = form.elements;
     [unlock.min, unlock.value, unlock.max] = [day(1), day(90), day(365)];
-    form.addEventListener('submit', (event) => { event.preventDefault(); this.#seal(form); });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.stopPropagation(); // the host page must not mistake this for its own form
+      this.#seal(form);
+    });
   }
 
   async #seal(form) {

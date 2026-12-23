@@ -6,6 +6,9 @@ import { bls12_381 as bls } from '@noble/curves/bls12-381.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { check, open, paddedLength, roundOf, seal } from '../src/deposit.js';
+import { wrapKey } from '../src/tlock.js';
+import { verdictOf } from '../src/verify.js';
+import { Encrypter } from 'age-encryption';
 import { isBeacon, roundAt, timeOf } from '../src/drand.js';
 
 const BEACON = JSON.parse(await readFile(new URL('beacon.json', import.meta.url)));
@@ -73,15 +76,21 @@ test('ambiguous or altered records are refused', () => {
 test('statements that could mislead a reader are refused', async () => {
   for (const statement of [
     'import Lean\ntheorem x : True := sorry', 'import Mathlib import Evil\n', 'macro "x" : term => `(1)',
-    'local notation "ℝ" => Nat', '#eval 1', 'axiom cheat : False', 'elab_rules : term', 'theorem x : \u202e1 = 1 := sorry', '',
+    'local notation "ℝ" => Nat', '#eval 1',
+    'import/- plain -/Solution.Basic\ntheorem one_add_one : 1 = 1 := sorry',
+    'import Mathlib\n@[term_parser high] def p := 1\ntheorem one_add_one : 1 = 1 := sorry',
+    'open Lean in\ntheorem one_add_one : 1 = 1 := sorry',
+    'theorem goldbach : 1 = 1 := sorry\ntheorem one_add_one : True := sorry', // only the easy one is listed
+    'theorem one_add_one : \u00ad1 = 1 := sorry', 'theorem one_add_one : \u31641 = 1 := sorry', 'axiom cheat : False', 'elab_rules : term', 'theorem x : \u202e1 = 1 := sorry', '',
   ]) await assert.rejects(seal({ ...FIELDS, statement }, FILES), undefined, statement);
   await seal({ ...FIELDS, statement: 'import Mathlib\nimport Mathlib.Data.Nat.Prime.Basic\n' + FIELDS.statement }, FILES);
 });
 
 test('file names that could overwrite trusted files are refused', async () => {
   for (const name of ['../x.md', 'Challenge.lean', 'lakefile.lean', 'lakefile.toml', 'lean-toolchain', '/etc/x.txt',
-    'Solution/../Challenge.lean', 'a\\b.md', 'comparator.json', '.hidden.md', 'Solution.lean/x.md']) {
-    await assert.rejects(seal(FIELDS, { ...FILES, [name]: '' }), /file not allowed/, name);
+    'Solution/../Challenge.lean', 'a\\b.md', 'comparator.json', '.hidden.md', 'Solution.lean/x.md',
+    'aux.md', 'Solution/CON.lean', `${'a'.repeat(200)}.md`, 'NOTES.md']) {
+    await assert.rejects(seal(FIELDS, { ...FILES, [name]: '' }), /file not allowed|differ only in case/, name);
   }
   await seal(FIELDS, { ...FILES, 'Solution/Lemma1.lean': '', 'paper.tex': '' });
   await assert.rejects(seal(FIELDS, { 'notes.md': '' }), /Solution.lean is missing/);
@@ -92,4 +101,48 @@ test('arithmetic agrees with the Lean definitions proved correct in formal/', as
   assert.ok(vectors.roundAt.length > 20 && vectors.paddedLength.length > 20);
   for (const [t, round] of vectors.roundAt) assert.equal(roundAt(t), round);
   for (const [n, size] of vectors.paddedLength) assert.equal(paddedLength(n), size);
+});
+
+test('unlock times are whole seconds, as the proofs assume', async () => {
+  await assert.rejects(seal({ ...FIELDS, unlock: '2027-01-01T00:00:00.500Z' }, FILES), /UTC time/);
+});
+
+// A deposit made by someone who does not use our sealer.
+async function forge(payload) {
+  const encrypter = new Encrypter();
+  encrypter.addRecipient({ wrapFileKey: (key) => [wrapKey(BEACON.round, key)] });
+  const sealed = await encrypter.encrypt(payload);
+  return [edit(deposit.record, (r) => { r.sealed = { sha256: bytesToHex(sha256(sealed)), size: sealed.length }; }), sealed];
+}
+
+test('hostile content opens to one definite outcome, and never crashes', async () => {
+  const { sealed: _, ...pub } = JSON.parse(new TextDecoder().decode(deposit.record));
+  const deep = '['.repeat(200_000) + ']'.repeat(200_000);
+  const many = Object.fromEntries([...Array(200)].map((_, i) => [`n${i}.md`, '']));
+  for (const payload of ['', 'null', '{}', 'not json', `{"public": ${deep}, "files": {"Solution.lean": ""}}`, `{"files": ${deep}}`,
+    JSON.stringify({ public: pub, files: FILES }), JSON.stringify({ public: pub, files: { ...FILES, ...many } }, null, 2)]) {
+    const [record, sealed] = await forge(payload);
+    assert.deepEqual(check(record, sealed), []);
+    assert.equal((await open(record, sealed, signature)).outcome, 'unopenable', payload.slice(0, 40));
+  }
+  const record = new TextEncoder().encode(new TextDecoder().decode(deposit.record).replace(/"sealed": \{[^}]*\}/, `"sealed": ${deep}`));
+  assert.notDeepEqual(check(record, deposit.sealed), []);
+});
+
+test('oversized uploads are refused quickly', () => {
+  assert.match(check(deposit.record, new Uint8Array(9 * 2 ** 20)).join(), /too large/);
+  assert.match(check(new Uint8Array(2 ** 21), deposit.sealed).join(), /too large/);
+});
+
+test('a check that broke down is not a rejection', () => {
+  const report = (overrides = {}, kernels = {}) => ({ sandboxed: true, judgement: 'rejected', report: {
+    ...Object.fromEntries(['resolve_dependencies', 'build_challenge', 'export_challenge'].map((k) => [k, { judgement: 'success' }])),
+    kernel_reports: kernels, ...overrides } });
+  const verdict = (r) => verdictOf(JSON.stringify(r));
+  assert.equal(verdict(report()), 'rejected');
+  assert.equal(verdict({ ...report(), judgement: 'accepted' }), 'verified');
+  assert.equal(verdict({ ...report(), judgement: 'accepted', sandboxed: false }), 'undecided');
+  assert.equal(verdict(report({ build_challenge: { judgement: 'failure' } })), 'undecided');
+  assert.equal(verdict(report({}, { a: { judgement: 'success' }, b: { judgement: 'failure' } })), 'undecided');
+  for (const broken of ['', 'null', '{}', undefined]) assert.equal(verdictOf(broken), 'undecided');
 });

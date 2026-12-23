@@ -1,5 +1,6 @@
-// The date. Asks OpenTimestamps to anchor a record's hash in Bitcoin, which proves the record
-// existed by then even if this archive's own history is lost or rewritten. Only the hash is sent.
+// The date. Asks OpenTimestamps for a receipt that a record's hash existed now, so that the date
+// survives even if this archive's own history is lost or rewritten. Only the hash is sent. The
+// calendars anchor it in Bitcoin within hours; `ots upgrade` then makes the receipt self-contained.
 // The result is a standard .ots file; check it with `ots verify` (https://opentimestamps.org).
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';

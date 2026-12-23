@@ -40,8 +40,8 @@ const index = [];
 for (const entry of await readdir('deposits', { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
   const dir = `deposits/${entry.name}`;
-  const { verdict = null } = JSON.parse(await readFile(`${dir}/outcome.json`, 'utf8').catch(() => '{}'));
+  const { outcome, verdict = null } = JSON.parse(await readFile(`${dir}/outcome.json`, 'utf8').catch(() => '{}'));
   await cp(dir, `dist/${dir}`, { recursive: true });
-  index.push({ id: entry.name, verdict });
+  index.push({ id: entry.name, verdict: outcome === 'unopenable' ? outcome : verdict });
 }
 await writeFile('dist/deposits/index.json', JSON.stringify(index));

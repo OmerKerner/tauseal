@@ -1,5 +1,6 @@
 # Keeps the archive: dates new deposits, and opens and judges those whose time has come.
 # This is a convenience, not a guarantee. If it stops, anyone can do the same with cli.js.
+# To have a deposit judged again, delete its outcome.json.
 name: Archive
 on:
   schedule: [{ cron: '17 0 * * *' }] # daily, soon after midnight UTC
@@ -9,15 +10,17 @@ permissions: { contents: read }
 concurrency: archive
 
 jobs:
-  # Decrypts. Handles untrusted data, but runs none of it.
+  # Dates and decrypts, and publishes both at once. Handles untrusted data, but runs none of it.
   open:
     runs-on: ubuntu-24.04
+    permissions: { contents: write }
     outputs: { opened: "${{ steps.open.outputs.opened }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
-      - run: npm ci --omit=dev
+      - run: npm ci --omit=dev --ignore-scripts
       - id: open
         run: |
           opened=()
@@ -25,63 +28,53 @@ jobs:
             id=$(basename "$dir")
             [[ $id =~ ^[0-9a-f]{32}$ ]] || continue
             [ -e "$dir/record.json.ots" ] || node cli.js stamp "$dir" || true
-            [ "$(jq -r .verdict "$dir/outcome.json" 2>/dev/null || echo null)" = null ] || continue
+            [ ! -e "$dir/outcome.json" ] || continue
             [ "$(jq '.unlock | fromdate <= now' "$dir/record.json")" = true ] || continue
             node cli.js open "$dir" || continue
-            if [ "$(jq -r .outcome "$dir/outcome.json")" = opened ]; then opened+=("$id"); else
-              jq '.verdict = "unopenable"' "$dir/outcome.json" > /tmp/o && cp /tmp/o "$dir/outcome.json"
-            fi
+            if [ "$(jq -r .outcome "$dir/outcome.json")" = opened ]; then opened+=("$id"); fi
           done
           echo "opened=$(jq -cn '$ARGS.positional' --args "${opened[@]}")" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: deposits, path: deposits }
+      - run: .github/publish.sh "Date and open deposits"
 
   # Runs untrusted Lean code: a fresh machine for each deposit, no write access, no secrets.
   judge:
     needs: open
     if: needs.open.outputs.opened != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix: { id: "${{ fromJSON(needs.open.outputs.opened) }}" }
+    env: { ID: "${{ matrix.id }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: main, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
-      - run: npm ci --omit=dev
+      - run: npm ci --omit=dev --ignore-scripts
       - run: .github/setup-lean.sh
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: deposits, path: deposits }
-      - env: { ID: "${{ matrix.id }}" }
-        run: |
-          code=0; node cli.js verify "deposits/$ID" || code=$?
-          [ "$code" -le 1 ] && echo "$code" > verdict
+      - run: mkdir verdicts; code=0; node cli.js verify "deposits/$ID" || code=$?; echo "$code" > "verdicts/$ID"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: "verdict-${{ matrix.id }}", path: verdict }
+        with: { name: "verdict-${{ matrix.id }}", path: verdicts }
 
-  # Records the results. The only job that can write, and it runs nothing it was sent.
+  # Records the verdicts. It can write, so it runs nothing it was sent, and reads one byte of each.
   record:
     needs: [open, judge]
-    if: always() && needs.open.result == 'success'
+    if: always() && needs.open.result == 'success' && needs.open.outputs.opened != '[]'
     runs-on: ubuntu-24.04
     permissions: { contents: write }
+    env: { OPENED: "${{ needs.open.outputs.opened }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: deposits, path: deposits }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { pattern: verdict-*, path: /tmp/verdicts }
-      - env: { OPENED: "${{ needs.open.outputs.opened }}" }
-        run: |
+        with: { pattern: verdict-*, path: /tmp/verdicts, merge-multiple: true }
+        continue-on-error: true
+      - run: |
           for id in $(jq -r '.[]' <<< "$OPENED"); do
-            case "$(head -c 1 "/tmp/verdicts/verdict-$id/verdict" 2>/dev/null)" in
-              0) verdict=verified ;; 1) verdict=rejected ;; *) continue ;; # not judged: try again tomorrow
+            case "$(head -c 1 "/tmp/verdicts/$id" 2>/dev/null)" in
+              0) verdict=verified ;; 1) verdict=rejected ;; *) verdict=undecided ;; # includes time-outs
             esac
             jq --arg v "$verdict" '.verdict = $v' "deposits/$id/outcome.json" > /tmp/o && cp /tmp/o "deposits/$id/outcome.json"
           done
-          git config user.name "TauSeal archive"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deposits
-          git diff --cached --quiet || { git commit -qm "Archive: date, open and judge deposits" && git push; }
+      - run: .github/publish.sh "Record verdicts"
