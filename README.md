@@ -2,9 +2,10 @@
 
 **Proofs sealed until time τ.**
 
-If you have a proof, the best thing is to publish it. But results are often announced first, with the
-proof to follow. TauSeal makes that promise binding: you publish the *claim* now, in Lean, together with
-the sealed *proof*, which opens on a date you choose, at most 90 days away:
+With AI, a Lean proof can exist long before anyone understands it. Its authors want to claim the result
+now, but need time to interpret the proof, have it reviewed, and write a paper people can read. TauSeal
+gives them both. You publish the *claim* today, in Lean, together with the sealed *proof*, which opens
+by itself on a date you choose, at most 90 days away:
 
 - **Nobody can read the proof before that date**, including whoever runs the archive.
 - **Nobody can stop it from opening on that date**, including you.
@@ -22,7 +23,9 @@ equation. He died that June. It was opened in 2000, and showed that he had been
 > far been reviewed only by another instance of it. No human expert has audited it. Do not rely on it
 > yet for a result that matters to you. Read [what you must trust](SECURITY.md).
 
-New here? [The one-page explanation](EXPLAINER.md) needs no knowledge of cryptography.
+New here? [The one-page explanation](EXPLAINER.md) needs no knowledge of cryptography, and there is a
+[demonstration site](https://omerkerner.github.io/tauseal/). It is not a service: please do not deposit real
+results there.
 
 ## How it works
 
@@ -100,7 +103,8 @@ TauSeal's tests run Palomar's own [checks](test/palomar.sh) on an exported depos
 
 ## Host it
 
-**As a website.** Fork this repository, change `repository` in `package.json`, set the repository
+**As a website.** Fork this repository, change `repository` in `package.json`, remove the two
+demonstration notices in `web/`, set the repository
 variable `PAGES` to `on`, and select *GitHub Actions* under Settings → Pages. The scheduled
 [workflow](.github/workflows/archive.yml) timestamps, opens and judges deposits. Elsewhere,
 `npm run build` makes a static site in `dist/` that any web server can host.

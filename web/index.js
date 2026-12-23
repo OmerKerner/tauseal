@@ -55,6 +55,7 @@ async function show({ id, verdict }) {
 }
 
 document.getElementById('source').href = REPOSITORY;
+document.getElementById('explain').href = `${REPOSITORY}/blob/main/EXPLAINER.md`;
 document.getElementById('trust').href = `${REPOSITORY}/blob/main/SECURITY.md`;
 const list = document.getElementById('deposits');
 try {
