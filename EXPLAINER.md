@@ -28,8 +28,8 @@ too many of them conspire, and that the clock keeps running.
   organisation can produce it sooner.
 - **Nobody can stop or change it.** On that date the key becomes public, and anyone with a copy of
   the files can open them.
-- **It then gets checked in public.** Lean compares the proof with the original claim. The result,
-  *verified* or *rejected*, stays on record.
+- **It then gets checked in public.** Lean compares the proof with the original claim. The result
+  stays on record: *verified*, *rejected*, or *undecided* if the check could not be completed.
 
 It is a modern *pli cacheté*, the sealed envelope that authors could leave with the French Académie
 des sciences, except that this one opens itself.
@@ -39,8 +39,8 @@ des sciences, except that this one opens itself.
 - **It does not show that the proof is right before the date.** Until then it is only a claim, and
   should be treated as one. An empty or wrong envelope is exposed when it opens, not before.
 - **It does not decide who deserves credit.** It records who claimed what, and when. Names are not
-  verified. Many mathematicians would give credit to the first clear explanation, and nothing here
-  argues against that.
+  verified. Terence Tao, for one, [argues](https://teorth.github.io/tao-web/ai-views.html) that credit should go to the
+  first clear explanation, and nothing here speaks against that.
 - **It does not explain the proof.** A Lean file that compiles is not understanding. Notes or a paper
   can be sealed along with it.
 - **It does not check that the Lean statement means what the title says.** Only readers can do that.
@@ -49,7 +49,7 @@ des sciences, except that this one opens itself.
 ## Is this an excuse to withhold proofs?
 
 It could be used as one, and that is the strongest objection to it. The
-[Advisory Group on Mathematics and AI](https://agmai.org/) asks for results to be announced only
+[Advisory Group on Mathematics and AI](https://agmai.org/) asks AI companies to announce results only
 together with their proofs. A sealed proof does not meet that standard.
 
 TauSeal is meant for announcements that would otherwise come with nothing. Three choices keep it from
