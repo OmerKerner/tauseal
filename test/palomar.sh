@@ -21,11 +21,11 @@ cmp Challenge.lean project/Challenge.lean
 cmp Solution.lean project/Solution.lean
 
 (cd project && lake update)
-python3 - PalomarSubmission/scripts project <<'PY'
+python3 - PalomarSubmission project <<'PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import source_requirements, submission_contract, verify_submission
+from scripts import source_requirements, submission_contract, verify_submission
 project = Path(sys.argv[2]).resolve()
 _, issues = source_requirements.inspect_lean_sources(project)
 assert not issues, issues
