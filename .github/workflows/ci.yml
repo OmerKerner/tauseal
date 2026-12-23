@@ -1,0 +1,70 @@
+# Checks every change. Jobs are independent; none has write access or secrets.
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  javascript:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev
+      - run: npm run build # prints the SHA-256 of each page
+
+  drand-interop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: go install github.com/drand/tlock/cmd/tle@v1.2.0
+      - run: PATH="$HOME/go/bin:$PATH" test/tle.sh
+
+  proofs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/setup-lean.sh
+      # Rebuilds the proofs, rejects any non-standard axiom, and runs every checker Lean ships.
+      - run: lake check --paranoid
+        working-directory: formal
+      - run: lake env lean --run Vectors.lean | diff - ../test/vectors.json
+        working-directory: formal
+
+  judge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { case: [honest, mathlib, sorry, axiom, easier, redefine] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: .github/setup-lean.sh
+      - run: test/verify.sh ${{ matrix.case }}
+
+  deposits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Deposits may be added, never changed or removed
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        run: |
+          changed=$(git diff --name-only --no-renames --diff-filter=a "$BASE...HEAD" -- deposits)
+          [ -z "$changed" ] || { echo "Altered: $changed"; exit 1; }
+          git diff --name-only --no-renames --diff-filter=A "$BASE...HEAD" -- deposits | cut -d/ -f1,2 | sort -u |
+            while read -r dir; do echo "$dir"; node cli.js check --new "$dir"; done

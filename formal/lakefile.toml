@@ -1,0 +1,5 @@
+name = "TauSeal"
+defaultTargets = ["TauSeal"]
+
+[[lean_lib]]
+name = "TauSeal"
