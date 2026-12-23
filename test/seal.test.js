@@ -105,6 +105,7 @@ test('sources that the Palomar registry would refuse are not sealed', async () =
   for (const bad of ['', 'import Mathlib', 'theorem x : 1 = 1', 'modules', 'module.x', '/-- doc -/\nmodule', '/-! doc -/\nmodule', '/- module\n', '-- module'])
     assert.ok(!start(bad), bad);
   await assert.rejects(seal(FIELDS, { ...FILES, 'Solution/A.lean': 'def x := 1\n' }), /Solution\/A.lean must begin with "module"/);
+  await assert.rejects(seal(FIELDS, { 'Solution.lean': 'module\npublic import Mathlib\n' }), /must import it too/);
   assert.match(sourceProblems(FIELDS, { 'Solution.lean': 'module\n'.repeat(10_001) }).join(), /10,000 lines/);
   assert.match(sourceProblems({ statement: 'module\n'.repeat(1001) }).join(), /1,000 lines/);
   assert.match(sourceProblems({ statement: 'module\n--' + '∀'.repeat(40_000) }).join(), /100 KiB/);

@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { open, readRecord, roundOf } from './deposit.js';
+import { IMPORTS_MATHLIB, open, readRecord, roundOf } from './deposit.js';
 import { isBeacon, parseSignature } from './drand.js';
 
 const AXIOMS = ['propext', 'Quot.sound', 'Classical.choice'];
@@ -29,7 +29,7 @@ export async function unseal(record, sealed, signatureHex) {
 // The Lean project around a proof, in the layout that the Palomar registry uses too. None of it
 // comes from the sealed files.
 export function buildFiles({ statement, theorems, lean }) {
-  const usesMathlib = /\bimport\s+Mathlib/.test(statement);
+  const usesMathlib = IMPORTS_MATHLIB.test(statement);
   return {
     'lean-toolchain': `leanprover/lean4:${lean}\n`,
     'lakefile.toml': [

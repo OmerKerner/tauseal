@@ -157,8 +157,13 @@ export function sourceProblems(publicPart, files = {}) {
   if (lines(publicPart.statement) > 1000 || toBytes(publicPart.statement).length > 100 * 1024) {
     problems.push('the statement must be at most 1,000 lines and 100 KiB');
   }
+  // Mathlib is made available only if the public statement asks for it.
+  if (!IMPORTS_MATHLIB.test(publicPart.statement) && names.some((n) => IMPORTS_MATHLIB.test(sources[n]))) {
+    problems.push('the proof imports Mathlib, so the statement must import it too');
+  }
   return problems;
 }
+export const IMPORTS_MATHLIB = /\bimport\s+Mathlib/;
 const isModule = (text) => /^module(?![\w.'!?])/.test(text.replace(/^(?:[ \r\n]|--.*|\/-(?![-!])(?:(?!-\/)[^])*-\/)*/, ''));
 
 // ---------------------------------------------------------------- open
