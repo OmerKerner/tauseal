@@ -17,8 +17,9 @@ the French Académie des sciences. In February 1940 Wolfgang Doeblin sent it one
 equation. He died that June. It was opened in 2000, and showed that he had been
 [decades ahead](https://en.wikipedia.org/wiki/Wolfgang_Doeblin) in the theory of diffusions.
 
-> **Status: prototype.** It works end to end, but no independent expert has reviewed it. Do not
-> rely on it yet for a result that matters to you. Read [what you must trust](SECURITY.md).
+> **Status: prototype.** It works end to end, but it was written by an AI model (Claude) and has so
+> far been reviewed only by another instance of it. No human expert has audited it. Do not rely on it
+> yet for a result that matters to you. Read [what you must trust](SECURITY.md).
 
 ## How it works
 
@@ -41,8 +42,9 @@ files in Git. If every copy of this software vanished, drand's own
 
 ## Use it
 
-**In a browser:** open `seal.html`. It is one self-contained file that works offline, and its
-security policy denies it the network.
+**In a browser:** open `seal.html`, from an archive's website or from `npm ci && npm run build`,
+which puts it in `dist/`. It is one self-contained file that works offline, and its security policy
+denies it the network.
 
 **On the command line** (Node 22 or later):
 
