@@ -2,10 +2,12 @@
 
 **Proofs sealed until time τ.**
 
-With AI, a Lean proof can exist long before anyone understands it. Its authors want to claim the result
-now, but need time to interpret the proof, have it reviewed, and write a paper people can read. TauSeal
-gives them both. You publish the *claim* today, in Lean, together with the sealed *proof*, which opens
-by itself on a date you choose, at most 90 days away:
+Finding a proof and understanding it used to happen more or less together. With AI, they are coming
+apart: a proof can be found, and checked by Lean, before any human understands it.
+
+TauSeal is for the time in between. You claim the result today by publishing its exact statement in
+Lean, with the *proof* sealed. The proof opens by itself on a date you choose, at most 90 days away.
+Until then, you can work to understand it, have it reviewed, and write a paper people can read.
 
 - **Nobody can read the proof before that date**, including whoever runs the archive.
 - **Nobody can stop it from opening on that date**, including you.

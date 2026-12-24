@@ -4,8 +4,9 @@
 
 ## The problem
 
-With AI, a Lean proof of an open problem can exist long before anyone understands it. Its authors then
-have two bad choices:
+Finding a proof and understanding it used to happen more or less together. With AI, they are coming
+apart: a proof can be found, and checked by Lean, before any human understands it. During that gap,
+its authors have two bad choices:
 
 - **Publish at once**, and release something that nobody can yet explain.
 - **Take the time** to interpret it, review it and write a readable paper, and risk that someone else
